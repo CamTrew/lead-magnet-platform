@@ -27,7 +27,7 @@ export function LandingImageEditor({ imageUrl, title, layout, onChange, onReplac
   return <ImageFramingControls imageUrl={imageUrl} title={title} layout={layout} onChange={onChange}
     actions={<div className="flex flex-wrap gap-4 border-t border-ink-200 pt-2 text-sm">
       <button type="button" onClick={onReplace}>Replace image</button>
-      <button type="button" disabled={!layout} className="disabled:opacity-50" onClick={() => onChange(null)}>Reset framing</button>
+      <button type="button" disabled={!layout} className="disabled:opacity-50" onClick={() => onChange(defaultLandingImageLayout)}>Reset framing</button>
       <button type="button" className="ml-auto text-red-600" onClick={onRemove}>Remove</button>
     </div>} />;
 }
@@ -36,12 +36,13 @@ function ImageFramingControls({ imageUrl, title, layout, onChange, actions }: Im
   actions?: React.ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
-  const settings = layout || defaultLandingImageLayout;
+  const settings = layout?.fit === 'cover' ? layout : { ...defaultLandingImageLayout, width: layout?.width ?? null };
   const drag = useRef<{ pointer: number; left: number; top: number; x: number; y: number; overflowX: number; overflowY: number } | null>(null);
   const patch = (change: Partial<LandingImageLayout>) => onChange({ ...settings, ...change });
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     const img = frame.current?.querySelector('img');
-    if (settings.fit !== 'cover' || !img?.naturalWidth || event.button !== 0) return;
+    if (!img?.naturalWidth || event.button !== 0) return;
+    event.preventDefault();
     const scale = Math.max(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight) * settings.zoom / 100;
     drag.current = { pointer: event.pointerId, left: event.clientX, top: event.clientY, x: settings.x, y: settings.y,
       overflowX: img.naturalWidth * scale - img.clientWidth, overflowY: img.naturalHeight * scale - img.clientHeight };
@@ -52,42 +53,34 @@ function ImageFramingControls({ imageUrl, title, layout, onChange, actions }: Im
     if (!start || event.pointerId !== start.pointer) return;
     const focal = (origin: number, delta: number, overflow: number) =>
       overflow < 1 ? origin : Math.round(Math.max(0, Math.min(100, origin - delta * 100 / overflow)));
-    patch({ x: focal(start.x, event.clientX - start.left, start.overflowX), y: focal(start.y, event.clientY - start.top, start.overflowY) });
+    const x = focal(start.x, event.clientX - start.left, start.overflowX);
+    const y = focal(start.y, event.clientY - start.top, start.overflowY);
+    if (x !== settings.x || y !== settings.y) patch({ x, y });
   }
   const controls = (
-      <div className="space-y-4 px-3 pb-3">
-        <div role="group" aria-label="Image fit" className="flex gap-1">
-          {(['contain', 'cover'] as const).map(fit => <button key={fit} type="button" aria-pressed={settings.fit === fit}
-            className="rounded-md border border-ink-200 px-3 py-1.5 text-sm aria-pressed:bg-ink-900 aria-pressed:text-white"
-            onClick={() => patch({ fit })}>{fit === 'contain' ? 'Show full image' : 'Crop'}</button>)}
-        </div>
-        {settings.fit === 'cover' && <>
-          <p className="text-xs text-ink-600">Drag the image to position the crop.</p>
-          <ImageSlider label="Zoom" value={settings.zoom} min={100} max={250} onChange={zoom => patch({ zoom })} />
-        </>}
-        <details>
-          <summary className="cursor-pointer py-1 text-sm">Size and position</summary>
-          <div className="mt-3 space-y-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={settings.width === null} onChange={e => {
-                const rendered = frame.current?.querySelector('img');
-                const actual = rendered && frame.current ? Math.round(rendered.clientWidth / frame.current.clientWidth * 100) : 100;
-                patch({ width: e.target.checked ? null : Math.max(25, Math.min(100, actual)) });
-              }} /> Automatic width
-            </label>
-            {settings.width !== null && <ImageSlider label="Image width" value={settings.width} min={25} max={100} onChange={width => patch({ width })} />}
-            {settings.fit === 'cover' && <>
-              <ImageSlider label="Horizontal position" value={settings.x} min={0} max={100} onChange={x => patch({ x })} />
-              <ImageSlider label="Vertical position" value={settings.y} min={0} max={100} onChange={y => patch({ y })} />
-            </>}
-          </div>
-        </details>
-        {actions}
-      </div>
+    <div className="space-y-3 px-3 pb-3">
+      <p className="text-sm text-ink-600">Drag the image to position it in the frame.</p>
+      <ImageSlider label="Zoom" value={settings.zoom} min={100} max={250} onChange={zoom => patch({ zoom })} />
+      {actions}
+    </div>
   );
   return <div className="min-w-0 space-y-2">
     <div className={pageStyles.page} style={{ minHeight: 0 }}>
-      <div ref={frame} className={pageStyles.media + (settings.fit === 'cover' ? ' cursor-grab touch-none active:cursor-grabbing' : '')}
+      <div ref={frame} className={pageStyles.media + ' cursor-grab touch-none active:cursor-grabbing'}
+        role="group" tabIndex={0} aria-label="Image position. Use the arrow keys to move the image."
+        onKeyDown={event => {
+          const step = event.shiftKey ? 10 : 1;
+          let { x, y } = settings;
+          switch (event.key) {
+            case 'ArrowLeft': x += step; break;
+            case 'ArrowRight': x -= step; break;
+            case 'ArrowUp': y += step; break;
+            case 'ArrowDown': y -= step; break;
+            default: return;
+          }
+          event.preventDefault();
+          patch({ x: Math.max(0, Math.min(100, x)), y: Math.max(0, Math.min(100, y)) });
+        }}
         onPointerDown={startDrag} onPointerMove={moveDrag} onLostPointerCapture={() => { drag.current = null; }}>
         <LandingImageFrame src={optimiseLeadMagnetImageUrl(imageUrl, 1200, !!layout)}
           srcSet={leadMagnetImageSrcSet(imageUrl, !!layout)} alt={title} layout={layout} />
@@ -112,7 +105,7 @@ export function ImageUploadDialog({ file, onApply, onCancel, uploading, saving, 
   const dialog = useRef<HTMLDialogElement>(null);
   const [src, setSrc] = useState('');
   const [previewError, setPreviewError] = useState('');
-  const [layout, setLayout] = useState<LandingImageLayout>({ ...defaultLandingImageLayout, width: 100, fit: 'cover' });
+  const [layout, setLayout] = useState<LandingImageLayout>(defaultLandingImageLayout);
 
   useEffect(() => {
     const element = dialog.current;

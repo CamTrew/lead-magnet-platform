@@ -11,5 +11,5 @@ export const landingImageLayoutSchema = z.object({
 export type LandingImageLayout = z.infer<typeof landingImageLayoutSchema>;
 
 export const defaultLandingImageLayout: LandingImageLayout = {
-  width: null, fit: 'contain', zoom: 100, x: 50, y: 50,
+  width: 100, fit: 'cover', zoom: 100, x: 50, y: 50,
 };
