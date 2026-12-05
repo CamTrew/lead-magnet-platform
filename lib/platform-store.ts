@@ -2607,12 +2607,14 @@ export async function getLeadMagnetVersion(
 export async function updateLeadMagnetImageUrl(
   accountId: string,
   leadMagnetId: string,
-  imageUrl: string
+  imageUrl: string,
+  options: { imageLayout?: LeadMagnet['imageLayout']; expectedImageUrl?: string } = {}
 ) {
   const result = await query<LeadMagnetRow>(
     `
       update public.magnets_lead_magnets
       set image_url = $3,
+          image_layout = case when $4::jsonb is null then image_layout else nullif($4::jsonb, 'null'::jsonb) end,
           ab_test_started_at = case
             when ab_test_enabled and image_url is distinct from $3 then now()
             else ab_test_started_at
@@ -2620,9 +2622,10 @@ export async function updateLeadMagnetImageUrl(
           updated_at = now()
       where account_id = $1
         and id = $2
+        and ($5::text is null or image_url = $5)
       returning *
     `,
-    [accountId, leadMagnetId, imageUrl]
+    [accountId, leadMagnetId, imageUrl, JSON.stringify(options.imageLayout), options.expectedImageUrl]
   );
 
   return result.rows[0] ? mapLeadMagnet(result.rows[0]) : null;

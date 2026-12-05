@@ -781,3 +781,6 @@ uses the original responsive sizing, centred fit, hover and image URL. Older
 clients omitting the field preserve stored framing. The builder and public page
 use `LandingImageFrame`. The full-page editor preview renders the current draft
 through `LeadMagnetPageView` without recording visits or submitting signups.
+Choosing or replacing a landing image opens the framing dialog before upload.
+Confirming attaches the original image and framing together. Keep framed
+originals out of the legacy automatic crop and display-image migration.

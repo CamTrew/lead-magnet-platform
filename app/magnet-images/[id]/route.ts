@@ -6,7 +6,7 @@ import { getCurrentDashboardBase } from '@/lib/auth';
 import {
   createLeadMagnetDisplayImage,
   isLegacyCloudinaryImageUrl,
-  isLeadMagnetDisplayImageUrl,
+  needsDisplayImageConversion,
 } from '@/lib/lead-magnet-display-image';
 import { log } from '@/lib/logger';
 import { getLeadMagnetImageSource, updateLeadMagnetImageUrl } from '@/lib/platform-store';
@@ -134,7 +134,8 @@ async function migrateDisplayImage(source: {
     const updated = await updateLeadMagnetImageUrl(
       source.accountId,
       source.id,
-      displayImageUrl
+      displayImageUrl,
+      { expectedImageUrl: source.imageUrl }
     );
     if (!updated) throw new Error('Could not record the display image.');
     invalidatePublishedLeadMagnetCache();
@@ -186,7 +187,7 @@ export async function GET(
       if (fallback) return fallback;
     }
 
-    if (isLeadMagnetDisplayImageUrl(source.imageUrl)) {
+    if (!needsDisplayImageConversion(source.imageUrl)) {
       return await streamBlob(request, source.imageUrl, source.published);
     }
 

@@ -1,7 +1,8 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { LandingImageEditor } from './landing-image-editor';
+import type { LandingImageLayout } from '@/lib/landing-image-layout';
+import { ImageUploadDialog, LandingImageEditor } from './landing-image-editor';
 import { SignupFieldEditor } from './signup-field-editor';
 import type { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, ReactNode } from 'react';
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -314,11 +315,11 @@ function validateFollowUpDelays(leadMagnet: LeadMagnet) {
   return '';
 }
 
-async function recordUploadedMagnetImage(leadMagnetId: string, imageUrl: string) {
+async function recordUploadedMagnetImage(leadMagnetId: string, imageUrl: string, imageLayout: LandingImageLayout) {
   const response = await fetch(`/api/lead-magnets/${leadMagnetId}/image`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ imageUrl }),
+    body: JSON.stringify({ imageUrl, imageLayout }),
   });
 
   const data = (await response.json().catch(() => null)) as {
@@ -472,6 +473,10 @@ export function PageEditorClient({
   const [error, setError] = useState('');
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isUploadingEmailImage, setIsUploadingEmailImage] = useState(false);
+  const [pendingUpload, setPendingUpload] = useState<File | null>(null);
+  const [uploadError, setUploadError] = useState('');
+  const pendingBlobUrl = useRef('');
+  const imageUploadInFlight = useRef(false);
   const [imageUploadProgress, setImageUploadProgress] = useState(0);
   const [emailImageUploadTarget, setEmailImageUploadTarget] = useState<EmailImageTarget | null>(null);
   const emailImageUploadTargetRef = useRef<EmailImageTarget | null>(null);
@@ -658,7 +663,7 @@ export function PageEditorClient({
     overrides: Partial<LeadMagnet> = {},
     source: SaveSource = 'manual'
   ) => {
-    if (saveInFlightRef.current || isUploadingImage || isUploadingEmailImage) return false;
+    if (saveInFlightRef.current || imageUploadInFlight.current || isUploadingEmailImage) return false;
     if (source !== 'autosave') setError('');
 
     // Merge any caller overrides into the payload AND into local state. The
@@ -779,7 +784,7 @@ export function PageEditorClient({
     } finally {
       saveInFlightRef.current = false;
     }
-  }, [isUploadingEmailImage, isUploadingImage, leadMagnet]);
+  }, [isUploadingEmailImage, leadMagnet]);
 
   useEffect(() => {
     if (
@@ -824,49 +829,56 @@ export function PageEditorClient({
     }
   }
 
-  async function handleImageUpload(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  function handleImageUpload(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
     if (!file) return;
-
     if (!MAGNET_IMAGE_TYPES.has(file.type)) {
       setError('Image must be a PNG, JPG, WebP, or GIF.');
-      event.target.value = '';
       return;
     }
     if (file.size > MAX_MAGNET_IMAGE_BYTES) {
       setError('Image must be 10 MB or smaller.');
-      event.target.value = '';
       return;
     }
-
     setError('');
-    setIsUploadingImage(true);
-    setImageUploadProgress(0);
-    try {
-      const wasDirty = dirtyRef.current;
-      const multipart = file.size > 8_000_000;
-      const handleUploadUrl = `/api/lead-magnets/${leadMagnet.id}/image`;
-      const pathname = `lead-magnets/${account.id}/${leadMagnet.id}/${safeImageName(file)}`;
-      const blob = await uploadPresigned(pathname, file, {
-        access: IMAGE_BLOB_ACCESS,
-        contentType: file.type,
-        handleUploadUrl,
-        multipart,
-        onUploadProgress: ({ percentage }) => setImageUploadProgress(Math.round(percentage)),
-      });
-      const uploadedLeadMagnet = await recordUploadedMagnetImage(leadMagnet.id, blob.url);
-      const imageUrl = uploadedLeadMagnet.imageUrl || magnetImageProxyUrl(leadMagnet.id);
+    setUploadError('');
+    pendingBlobUrl.current = '';
+    setPendingUpload(file);
+  }
 
-      setLeadMagnet((current) => ({ ...current, imageUrl }));
-      lastSavedRef.current = { ...lastSavedRef.current, imageUrl };
-      dirtyRef.current = wasDirty;
-      setSaveState(wasDirty ? 'idle' : 'saved');
+  async function applyImageUpload(imageLayout: LandingImageLayout) {
+    const file = pendingUpload;
+    if (!file || imageUploadInFlight.current || saveInFlightRef.current) return;
+    imageUploadInFlight.current = true;
+    setIsUploadingImage(true);
+    setUploadError('');
+    try {
+      if (!pendingBlobUrl.current) {
+        const pathname = `lead-magnets/${account.id}/${leadMagnet.id}/framed/${safeImageName(file)}`;
+        const blob = await uploadPresigned(pathname, file, {
+          access: IMAGE_BLOB_ACCESS,
+          contentType: file.type,
+          handleUploadUrl: `/api/lead-magnets/${leadMagnet.id}/image`,
+          multipart: file.size > 8_000_000,
+          onUploadProgress: ({ percentage }) => setImageUploadProgress(Math.round(percentage)),
+        });
+        pendingBlobUrl.current = blob.url;
+      }
+
+      const updated = await recordUploadedMagnetImage(leadMagnet.id, pendingBlobUrl.current, imageLayout);
+      const image = { imageUrl: updated.imageUrl || magnetImageProxyUrl(leadMagnet.id), imageLayout: updated.imageLayout };
+      setLeadMagnet(current => ({ ...current, ...image }));
+      lastSavedRef.current = { ...lastSavedRef.current, ...image };
+      setSaveState(dirtyRef.current ? 'idle' : 'saved');
+      pendingBlobUrl.current = '';
+      setPendingUpload(null);
     } catch (err) {
-      setError(blobUploadErrorMessage(err, 'Image could not be uploaded.'));
+      setUploadError(blobUploadErrorMessage(err, 'Image could not be uploaded.'));
     } finally {
+      imageUploadInFlight.current = false;
       setIsUploadingImage(false);
       setImageUploadProgress(0);
-      event.target.value = '';
     }
   }
 
@@ -1313,6 +1325,9 @@ export function PageEditorClient({
         )}
       </div>
 
+      {pendingUpload && <ImageUploadDialog file={pendingUpload} onApply={applyImageUpload}
+        onCancel={() => { pendingBlobUrl.current = ''; setPendingUpload(null); }}
+        uploading={isUploadingImage} saving={saveState === 'saving'} progress={imageUploadProgress} error={uploadError} />}
       {pagePreviewOpen && <LandingPagePreview account={account} magnet={leadMagnet}
         imagePreviewUrl={leadMagnet.imageUrl === initialLeadMagnet.imageUrl ? campaignCoverPreview : undefined}
         onClose={() => setPagePreviewOpen(false)} />}

@@ -26,6 +26,19 @@ export function isLeadMagnetDisplayImageUrl(value: string) {
   }
 }
 
+// The upload dialog frames the original pixels in the browser. A legacy
+// attention crop would discard part of the image and apply a second crop.
+export function needsDisplayImageConversion(url: string) {
+  if (isLeadMagnetDisplayImageUrl(url)) return false;
+  try {
+    const { hostname, pathname } = new URL(url);
+    return !(hostname.endsWith('.blob.vercel-storage.com') &&
+      /^\/lead-magnets\/[^/]+\/[^/]+\/framed\//.test(pathname));
+  } catch {
+    return true;
+  }
+}
+
 function blobStoreId() {
   return process.env.BLOB_STORE_ID || process.env.VERCEL_BLOB_STORE_ID;
 }

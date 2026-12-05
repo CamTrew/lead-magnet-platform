@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   createLeadMagnetDisplayImage,
-  isLeadMagnetDisplayImageUrl,
+  needsDisplayImageConversion,
 } from '../lib/lead-magnet-display-image';
 import {
   listLeadMagnetImageSources,
@@ -32,7 +32,7 @@ loadLocalEnvironment();
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const sources = await listLeadMagnetImageSources();
-  const pending = sources.filter((source) => !isLeadMagnetDisplayImageUrl(source.imageUrl));
+  const pending = sources.filter((source) => needsDisplayImageConversion(source.imageUrl));
 
   console.log(
     `${pending.length} of ${sources.length} stored lead magnet images ${
@@ -56,7 +56,8 @@ async function main() {
       const updated = await updateLeadMagnetImageUrl(
         source.accountId,
         source.id,
-        displayImageUrl
+        displayImageUrl,
+        { expectedImageUrl: source.imageUrl }
       );
 
       if (!updated) throw new Error('Lead magnet could not be updated.');

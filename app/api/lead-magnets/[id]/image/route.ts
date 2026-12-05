@@ -4,7 +4,8 @@ import { after, NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCurrentDashboardBase } from '@/lib/auth';
 import { parsePresignedUploadBody } from '@/lib/blob-upload-request';
-import { createLeadMagnetDisplayImage } from '@/lib/lead-magnet-display-image';
+import { landingImageLayoutSchema } from '@/lib/landing-image-layout';
+import { createLeadMagnetDisplayImage, needsDisplayImageConversion } from '@/lib/lead-magnet-display-image';
 import { log } from '@/lib/logger';
 import {
   enforceRateLimits,
@@ -25,6 +26,7 @@ const idSchema = z.string().uuid();
 const allowedContentTypes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 const recordImageSchema = z.object({
   imageUrl: z.string().url(),
+  imageLayout: landingImageLayoutSchema.optional(),
 }).strict();
 
 class UploadRouteError extends Error {
@@ -258,7 +260,8 @@ export async function PUT(
     const updated = await updateLeadMagnetImageUrl(
       payload.account.id,
       leadMagnetId,
-      parsed.data.imageUrl
+      parsed.data.imageUrl,
+      { imageLayout: parsed.data.imageLayout }
     );
 
     if (!updated) {
@@ -267,13 +270,14 @@ export async function PUT(
     invalidatePublishedLeadMagnetCache();
 
     after(async () => {
+      if (!needsDisplayImageConversion(parsed.data.imageUrl)) return;
       try {
         const displayImageUrl = await createLeadMagnetDisplayImage({
           accountId: payload.account.id,
           leadMagnetId,
           sourceUrl: parsed.data.imageUrl,
         });
-        await updateLeadMagnetImageUrl(payload.account.id, leadMagnetId, displayImageUrl);
+        await updateLeadMagnetImageUrl(payload.account.id, leadMagnetId, displayImageUrl, { expectedImageUrl: parsed.data.imageUrl });
         invalidatePublishedLeadMagnetCache();
       } catch (optimizationError) {
         log.warn('Lead magnet display image optimization failed', {
