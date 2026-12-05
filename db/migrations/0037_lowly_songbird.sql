@@ -1,0 +1,1 @@
+ALTER TABLE "magnets_lead_magnets" ADD COLUMN "image_layout" jsonb;

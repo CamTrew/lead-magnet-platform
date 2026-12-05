@@ -38,13 +38,16 @@ async function main() {
 
   const original = await findLeadMagnetForAccount(accountId, magnetId);
   assert.ok(original);
+  assert.equal(original.imageLayout, null);
+  const imageLayout = { width: 75, fit: 'cover' as const, zoom: 125, x: 25, y: 50 };
   const changed = await updateLeadMagnet(
     accountId,
     magnetId,
-    { ...original, title: 'Changed title' },
+    { ...original, title: 'Changed title', imageLayout },
     { versionSource: 'manual' }
   );
   assert.equal(changed?.title, 'Changed title');
+  assert.deepEqual(changed?.imageLayout, imageLayout);
 
   let versions = await listLeadMagnetVersions(accountId, magnetId);
   assert.equal(versions.length, 2);
@@ -69,11 +72,13 @@ async function main() {
   await updateLeadMagnet(
     accountId,
     magnetId,
-    current,
+    { ...current, imageLayout: undefined },
     { versionSource: 'autosave' }
   );
   versions = await listLeadMagnetVersions(accountId, magnetId);
   assert.equal(versions.length, 2);
+
+  assert.deepEqual((await findLeadMagnetForAccount(accountId, magnetId))?.imageLayout, imageLayout);
 
   // Restoring an older state after an edit must itself become recoverable.
   assert.ok(baseline);
@@ -87,6 +92,8 @@ async function main() {
   assert.equal(versions.length, 3);
   assert.equal(versions[0]?.source, 'restore');
   assert.equal((await findLeadMagnetForAccount(accountId, magnetId))?.title, 'Original title');
+
+  assert.equal((await findLeadMagnetForAccount(accountId, magnetId))?.imageLayout, null);
 
   console.log('Lead magnet version history smoke tests passed.');
   } finally {

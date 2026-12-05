@@ -151,6 +151,7 @@ export interface LeadMagnet {
   formHeading: string;
   formSubtext: string;
   signupFields?: SignupField[];
+  imageLayout?: import('./landing-image-layout').LandingImageLayout | null;
   imageUrl: string;
   downloadLink: string;
   emailSubject: string;

@@ -165,6 +165,7 @@ export const leadMagnets = pgTable(
     bullets: jsonb('bullets').$type<string[]>().notNull().default(sql`'[]'::jsonb`),
     bulletsHeading: text('bullets_heading').notNull().default(''),
     ctaText: text('cta_text').notNull().default('Get the guide'),
+    imageLayout: jsonb('image_layout').$type<import('../lib/landing-image-layout').LandingImageLayout>(),
     signupFields: jsonb('signup_fields').notNull().default(sql`'[]'::jsonb`),
     formHeading: text('form_heading').notNull().default(''),
     formSubtext: text('form_subtext').notNull().default(''),

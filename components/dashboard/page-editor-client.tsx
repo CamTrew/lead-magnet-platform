@@ -1,5 +1,7 @@
 'use client';
 
+import dynamic from 'next/dynamic';
+import { LandingImageEditor } from './landing-image-editor';
 import { SignupFieldEditor } from './signup-field-editor';
 import type { CSSProperties, ChangeEvent, DragEvent as ReactDragEvent, ReactNode } from 'react';
 import { Fragment, forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -105,6 +107,8 @@ import type {
   LeadMagnetCopilotFollowUpUpdate,
   LeadMagnetCopilotPatch,
 } from '@/lib/lead-magnet-copilot';
+
+const LandingPagePreview = dynamic(() => import('./landing-page-preview').then(module => module.LandingPagePreview));
 
 // Email blocks are a UI projection of the legacy-compatible string body. Keep
 // DOM/editor-only structures out of persistence so old emails remain readable.
@@ -462,6 +466,7 @@ export function PageEditorClient({
   const router = useRouter();
   const [leadMagnet, setLeadMagnet] = useState(initialLeadMagnet);
   const [mode, setMode] = useState<Mode>('page');
+  const [pagePreviewOpen, setPagePreviewOpen] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('idle');
   const [saveRetryDelay, setSaveRetryDelay] = useState(2000);
   const [error, setError] = useState('');
@@ -692,6 +697,8 @@ export function PageEditorClient({
           formHeading: payload.formHeading,
           formSubtext: payload.formSubtext,
           imageUrl: payload.imageUrl,
+          imageLayout: JSON.stringify(payload.imageLayout ?? null) === JSON.stringify(lastSavedRef.current.imageLayout ?? null)
+            ? undefined : payload.imageLayout ?? null,
           downloadLink: payload.downloadLink,
           emailSubject: payload.emailSubject,
           emailBody: payload.emailBody,
@@ -1127,6 +1134,9 @@ export function PageEditorClient({
               >
                 <Redo2 className="h-4 w-4" />
               </AceternityButton>
+              {mode === 'page' && <AceternityButton variant="secondary" className="h-9 min-h-9" onClick={() => setPagePreviewOpen(true)}>
+                <Eye className="h-4 w-4" /> Preview page
+              </AceternityButton>}
               {leadMagnet.published ? (
                 <a
                   aria-label="View published page"
@@ -1303,6 +1313,9 @@ export function PageEditorClient({
         )}
       </div>
 
+      {pagePreviewOpen && <LandingPagePreview account={account} magnet={leadMagnet}
+        imagePreviewUrl={leadMagnet.imageUrl === initialLeadMagnet.imageUrl ? campaignCoverPreview : undefined}
+        onClose={() => setPagePreviewOpen(false)} />}
       <LeadMagnetCopilot leadMagnet={leadMagnet} onApply={applyCopilotChanges} />
     </>
   );
@@ -1315,7 +1328,7 @@ export function PageEditorClient({
 type CanvasAccount = Pick<DashboardBasePayload['account'], 'brand' | 'logoText' | 'logoUrl'>;
 type CanvasMagnet = Pick<LeadMagnet,
   'title' | 'subtitle' | 'description' | 'bullets' | 'bulletsHeading' |
-  'ctaText' | 'formHeading' | 'formSubtext' | 'signupFields' | 'imageUrl'
+  'ctaText' | 'formHeading' | 'formSubtext' | 'signupFields' | 'imageUrl' | 'imageLayout'
 >;
 
 function PageCanvas({
@@ -1413,6 +1426,7 @@ function PageCanvas({
                     brandIntensity={brandIntensity}
                     brandPrimary={brandPrimary}
                     ctaText={leadMagnet.ctaText}
+                    imageLayout={leadMagnet.imageLayout}
                     signupFields={leadMagnet.signupFields}
                     formHeading={leadMagnet.formHeading}
                     formSubtext={leadMagnet.formSubtext}
@@ -1515,6 +1529,7 @@ function PageCanvas({
                   brandIntensity={brandIntensity}
                   brandPrimary={brandPrimary}
                   ctaText={leadMagnet.ctaText}
+                  imageLayout={leadMagnet.imageLayout}
                   signupFields={leadMagnet.signupFields}
                     formHeading={leadMagnet.formHeading}
                   formSubtext={leadMagnet.formSubtext}
@@ -1588,6 +1603,7 @@ function MediaAndCapturePreview({
   formHeading,
   formSubtext,
   imageUrl,
+  imageLayout,
   onPickImage,
   onPatch,
   onRemoveImage,
@@ -1600,21 +1616,25 @@ function MediaAndCapturePreview({
   formHeading: string;
   formSubtext: string;
   imageUrl: string;
+  imageLayout?: LeadMagnet['imageLayout'];
   onPickImage: () => void;
   onPatch: (updates: Partial<LeadMagnet>) => void;
   onRemoveImage: () => void;
   title: string;
 }) {
   return (
-    <div className="space-y-8">
-      <ImageHotspot
-        brandIntensity={brandIntensity}
-        brandPrimary={brandPrimary}
-        imageUrl={imageUrl}
-        onPickImage={onPickImage}
-        onRemoveImage={onRemoveImage}
-        title={title}
-      />
+    <div className="flex flex-col gap-[18px]">
+      <div className="max-lg:order-1">
+        {imageUrl ? <LandingImageEditor imageUrl={imageUrl} title={title} layout={imageLayout}
+          onChange={value => onPatch({ imageLayout: value })} onReplace={onPickImage} onRemove={onRemoveImage} />
+          : <button
+              className="magnet-image magnet-page-copy flex aspect-[16/10] w-full flex-col items-center justify-center rounded-[20px] border-2 border-dashed border-gray-200 bg-gray-50/60 text-gray-700 hover:bg-gray-100"
+              onClick={onPickImage} type="button">
+              <ImageIcon className="h-7 w-7" />
+              <span className="mt-2 text-sm font-semibold">Add an image</span>
+              <span className="text-xs text-gray-500">PNG, JPG, WebP, or GIF. 10 MB max.</span>
+            </button>}
+      </div>
       <CaptureCardPreview
         brandIntensity={brandIntensity}
         brandPrimary={brandPrimary}
@@ -1695,72 +1715,6 @@ export function CaptureCardPreview({
             />
           </div>
         </EditableHotspot>
-      </div>
-    </div>
-  );
-}
-
-function ImageHotspot({
-  brandIntensity,
-  brandPrimary,
-  imageUrl,
-  onPickImage,
-  onRemoveImage,
-  title,
-}: {
-  brandIntensity: number;
-  brandPrimary: string;
-  imageUrl: string;
-  onPickImage: () => void;
-  onRemoveImage: () => void;
-  title: string;
-}) {
-  const tone = (opacity: number) => alpha(brandPrimary, brandHighlightOpacity(opacity, brandIntensity));
-
-  if (!imageUrl) {
-    return (
-      <button
-        className="magnet-image magnet-page-copy flex aspect-[16/10] w-full flex-col items-center justify-center rounded-[20px] border-2 border-dashed border-gray-200 bg-gray-50/60 text-gray-700 transition hover:bg-gray-100"
-        onClick={onPickImage}
-        type="button"
-      >
-        <ImageIcon className="h-7 w-7" />
-        <span className="mt-2 text-sm font-semibold">Add an image</span>
-        <span className="text-xs text-gray-500">PNG, JPG, WebP, or GIF. 10 MB max.</span>
-      </button>
-    );
-  }
-
-  return (
-    <div
-      className="magnet-image group/image relative overflow-hidden rounded-[20px] border border-gray-200/70 bg-gray-50 transition-all duration-300"
-      style={{ boxShadow: `0 18px 50px -26px ${tone(0.26)}` }}
-    >
-      <div className="aspect-[16/10] w-full">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          alt={title || 'Magnet'}
-          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover/image:scale-[1.04]"
-          src={imageUrl}
-        />
-      </div>
-      <div className="absolute inset-0 flex items-end justify-end gap-2 bg-gradient-to-t from-black/45 via-black/0 to-black/0 p-3 opacity-0 transition group-hover/image:opacity-100">
-        <button
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/90 px-3 text-xs font-semibold text-gray-900 backdrop-blur transition hover:bg-white"
-          onClick={onPickImage}
-          type="button"
-        >
-          <ImageIcon className="h-3.5 w-3.5" />
-          Replace
-        </button>
-        <button
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/90 px-3 text-xs font-semibold text-red-600 backdrop-blur transition hover:bg-white"
-          onClick={onRemoveImage}
-          type="button"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-          Remove
-        </button>
       </div>
     </div>
   );

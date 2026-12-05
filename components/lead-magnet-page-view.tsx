@@ -1,3 +1,4 @@
+import { landingImageSizes } from './landing-image-frame';
 import styles from './lead-magnet-page-view.module.css';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
@@ -70,7 +71,7 @@ const darkPageBackground = [
   'linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px)',
   'linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px)',
 ].join(', ');
-const leadMagnetImageSizes = '(min-width: 1024px) 520px, calc(100vw - 48px)';
+
 
 /**
  * Public page layout. Keep this in sync with the editor preview in
@@ -79,10 +80,12 @@ const leadMagnetImageSizes = '(min-width: 1024px) 520px, calc(100vw - 48px)';
 export function LeadMagnetPageView({
   account,
   canonicalUrl,
+  preview = false,
   leadMagnet: magnet,
 }: {
   account: AccountSettings;
   canonicalUrl?: string;
+  preview?: boolean;
   leadMagnet: LeadMagnet;
 }) {
   const brandName = account.logoText.trim();
@@ -111,9 +114,10 @@ export function LeadMagnetPageView({
         id: magnet.id,
         imageUrl: magnet.imageUrl,
         updatedAt: magnet.updatedAt,
+        preserveAspect: !!magnet.imageLayout,
       })
     : '';
-  const imageSrcSet = magnet.imageUrl ? leadMagnetImageSrcSet(magnet.imageUrl) : undefined;
+  const imageSrcSet = magnet.imageUrl ? leadMagnetImageSrcSet(magnet.imageUrl, !!magnet.imageLayout) : undefined;
   const imageOrigin = remoteImageOrigin(imageUrl);
   const pageUrl = canonicalUrl || preferredLeadMagnetUrl(account, magnet);
   const siteUrl = absoluteMetadataUrl('/', pageUrl);
@@ -129,10 +133,10 @@ export function LeadMagnetPageView({
       className={`${styles.page} magnet-page relative flex min-h-screen flex-col ${isDark ? 'magnet-page--dark' : 'bg-white text-zinc-900'}`}
       style={brandStyle}
     >
-      <LeadMagnetAnalyticsTracker
+      {!preview && <LeadMagnetAnalyticsTracker
         leadMagnetId={magnet.id}
         variantIds={magnet.abTestEnabled ? magnet.abTestVariants.map((variant) => variant.id) : []}
-      />
+      />}
       {imageUrl && (
         <>
           {imageOrigin && <link rel="preconnect" href={imageOrigin} />}
@@ -141,7 +145,7 @@ export function LeadMagnetPageView({
             as="image"
             href={imageUrl}
             imageSrcSet={imageSrcSet}
-            imageSizes={leadMagnetImageSizes}
+            imageSizes={landingImageSizes}
           />
         </>
       )}
@@ -346,20 +350,9 @@ function MediaAndCapture({
 }) {
   return (
     <div className={styles.media}>
-      {(magnet.imageUrl || magnet.abTestVariants.some((variant) => variant.imageUrl)) && <MagnetImage magnet={magnet} />}
+      {(magnet.imageUrl || magnet.abTestVariants.some((variant) => variant.imageUrl)) && <LeadMagnetAbImage magnet={magnet} />}
       <CaptureCard account={account} magnet={magnet} />
     </div>
-  );
-}
-
-function MagnetImage({ magnet }: { magnet: LeadMagnet }) {
-  return (
-    <LeadMagnetAbImage
-      className="magnet-image group overflow-hidden rounded-[20px] border border-gray-200/70 bg-gray-50"
-      imageClassName="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
-      magnet={magnet}
-      sizes={leadMagnetImageSizes}
-    />
   );
 }
 

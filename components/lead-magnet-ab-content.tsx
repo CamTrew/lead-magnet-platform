@@ -1,6 +1,6 @@
 'use client';
 
-/* eslint-disable @next/next/no-img-element */
+import { LandingImageFrame } from './landing-image-frame';
 import { useEffect, useState } from 'react';
 import { getLeadMagnetAbVariantId } from '@/lib/lead-magnet-analytics-client';
 import { leadMagnetDisplayImageUrl, leadMagnetImageSrcSet } from '@/lib/lead-magnet-images';
@@ -38,37 +38,11 @@ export function LeadMagnetAbText({
     : <p className={className}>{value}</p>;
 }
 
-export function LeadMagnetAbImage({
-  className,
-  imageClassName,
-  magnet,
-  sizes,
-}: {
-  className: string;
-  imageClassName: string;
-  magnet: LeadMagnet;
-  sizes: string;
-}) {
+export function LeadMagnetAbImage({ magnet }: { magnet: LeadMagnet }) {
   const active = useActiveVariant(magnet);
   const source = active?.imageUrl?.trim() || magnet.imageUrl;
   if (!source) return null;
-  const imageUrl = leadMagnetDisplayImageUrl({ id: magnet.id, imageUrl: source, updatedAt: magnet.updatedAt });
-  return (
-    <div className={className} style={{ backgroundImage: 'linear-gradient(135deg, #f3f6fb 0%, #ffffff 55%, #eef4fb 100%)' }}>
-      <div className="relative aspect-[16/10] w-full">
-        <img
-          alt={active?.title?.trim() || magnet.title}
-          className={imageClassName}
-          decoding="async"
-          fetchPriority="high"
-          height={750}
-          loading="eager"
-          sizes={sizes}
-          src={imageUrl}
-          srcSet={leadMagnetImageSrcSet(source)}
-          width={1200}
-        />
-      </div>
-    </div>
-  );
+  const imageUrl = leadMagnetDisplayImageUrl({ id: magnet.id, imageUrl: source, updatedAt: magnet.updatedAt, preserveAspect: !!magnet.imageLayout });
+  return <LandingImageFrame src={imageUrl} srcSet={leadMagnetImageSrcSet(source, !!magnet.imageLayout)}
+    alt={active?.title?.trim() || magnet.title} layout={magnet.imageLayout} />;
 }

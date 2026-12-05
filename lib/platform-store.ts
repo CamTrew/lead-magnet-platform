@@ -224,6 +224,7 @@ type LeadMagnetRow = {
   post_signup_quiz_title: string;
   post_signup_quiz_description: string;
   signup_fields?: SignupField[];
+  image_layout?: LeadMagnet['imageLayout'];
   post_signup_quiz_questions: unknown | string | null;
   ab_test_enabled: boolean;
   ab_test_variants: unknown | string | null;
@@ -865,6 +866,7 @@ function mapLeadMagnet(row: LeadMagnetRow): LeadMagnet {
     formHeading: row.form_heading,
     formSubtext: row.form_subtext,
     signupFields: row.signup_fields || [],
+    imageLayout: row.image_layout ?? null,
     imageUrl: leadMagnetImageProxyUrl(row),
     downloadLink: row.download_link,
     emailSubject: row.email_subject,
@@ -2429,6 +2431,7 @@ async function updateLeadMagnetWithRunner(
         ab_test_winner_id = case when $32 then '' else ab_test_winner_id end,
         published = $34,
         signup_fields = coalesce($35::jsonb, signup_fields),
+        image_layout = case when $36::jsonb is null then image_layout else nullif($36::jsonb, 'null'::jsonb) end,
         updated_at = now()
       where account_id = $1
         and id = $2
@@ -2477,6 +2480,7 @@ async function updateLeadMagnetWithRunner(
       JSON.stringify(updates.abTestVariants || []),
       updates.published,
       updates.signupFields === undefined ? null : JSON.stringify(updates.signupFields),
+      updates.imageLayout === undefined ? null : JSON.stringify(updates.imageLayout),
     ]
   );
 
@@ -2593,9 +2597,11 @@ export async function getLeadMagnetVersion(
   );
   const snapshot = result.rows[0]?.snapshot;
   if (!snapshot) return null;
-  return typeof snapshot === 'string'
+  const restored = typeof snapshot === 'string'
     ? JSON.parse(snapshot) as LeadMagnetVersionSnapshot
     : snapshot;
+  // Versions saved before framing existed used automatic sizing.
+  return { ...restored, imageLayout: restored.imageLayout ?? null };
 }
 
 export async function updateLeadMagnetImageUrl(
